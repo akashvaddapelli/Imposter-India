@@ -2,7 +2,7 @@
  * Server-authoritative rules for an online room. Pure: state in, new state out.
  * Phones only ever receive `viewFor`, so secrets never reach a player who shouldn't see them.
  */
-import { assignRoles, maxImposters, resolveRound, MAX_PLAYERS, MIN_PLAYERS, type Rng } from '../lib/game.js';
+import { assignRoles, freshPool, maxImposters, USED_MEMORY, resolveRound, MAX_PLAYERS, MIN_PLAYERS, type Rng } from '../lib/game.js';
 import { addPoints, isRightGuess, roundPoints } from '../lib/scoring.js';
 import type { Word } from '../data/types.js';
 
@@ -29,6 +29,10 @@ export type RoomState = {
   guess: { playerId: string; text: string; right: boolean } | null;
   points: Record<string, number>;
   scores: Record<string, number>;
+  /** Who has opened their card this round. */
+  seen?: string[];
+  /** Words already played in this room. */
+  used?: string[];
 };
 
 export class GameError extends Error {}
@@ -68,6 +72,7 @@ export function join(state: RoomState, member: { id: string; token: string; name
 export type Action =
   | { type: 'settings'; settings: Partial<Settings> }
   | { type: 'start' }
+  | { type: 'seen' }
   | { type: 'clue'; text: string }
   | { type: 'openVoting' }
   | { type: 'vote'; targetId: string }
@@ -86,12 +91,13 @@ function deal(state: RoomState, { words, now, rng }: Context): RoomState {
   const { categories, difficulty, imposters } = state.settings;
   const pool = words.filter(w => (!categories.length || categories.includes(w.category)) && (difficulty === 'Any' || w.difficulty === difficulty));
   if (!pool.length) throw new GameError('No words match these settings.');
-  const dealt = assignRoles(players, pool, Math.min(imposters, maxImposters(players.length)), rng);
+  const dealt = assignRoles(players, freshPool(pool, state.used, rng), Math.min(imposters, maxImposters(players.length)), rng);
   return {
     ...state, phase: 'clues', round: state.round + 1, phaseStartedAt: now,
     playing: players.map(p => p.id),
     imposterIds: dealt.roles.filter(r => r.isImposter).map(r => r.playerId),
     word: dealt.word, clues: [], votes: {}, caught: false, guess: null, points: {},
+    seen: [], used: [...(state.used ?? []), dealt.word.id].slice(-USED_MEMORY),
   };
 }
 
@@ -132,6 +138,9 @@ export function apply(state: RoomState, actorId: string, action: Action, ctx: Co
       host();
       if (state.phase !== 'lobby' && state.phase !== 'result') throw new GameError('A round is already running.');
       return deal(state, ctx);
+    case 'seen':
+      playing();
+      return state.seen?.includes(actorId) ? state : { ...state, seen: [...(state.seen ?? []), actorId] };
     case 'clue': {
       phase('clues'); playing();
       const text = clean(action.text, MAX_CLUE);
@@ -148,9 +157,12 @@ export function apply(state: RoomState, actorId: string, action: Action, ctx: Co
       const next = { ...state, votes: { ...state.votes, [actorId]: action.targetId } };
       return everyoneVoted(next) ? count(next, ctx.now) : next;
     }
-    case 'closeVoting':
+    case 'closeVoting': {
       host(); phase('voting');
+      const waiting = state.members.filter(m => state.playing.includes(m.id) && !(m.id in state.votes)).map(m => m.name);
+      if (waiting.length) throw new GameError(`Voting is not complete. Waiting for ${waiting.join(', ')}.`);
       return count(state, ctx.now);
+    }
     case 'guess': {
       phase('guess');
       if (!state.imposterIds.includes(actorId)) throw new GameError('Only the imposter can guess.');
@@ -195,7 +207,7 @@ export function remove(state: RoomState, id: string, now: number): RoomState {
 
 export type RoomView = {
   code: string; you: string; hostId: string; phase: Phase; round: number; phaseStartedAt: number; settings: Settings;
-  players: { id: string; name: string; score: number; points: number; playing: boolean; voted: boolean; away: boolean }[];
+  players: { id: string; name: string; score: number; points: number; playing: boolean; voted: boolean; seen: boolean; away: boolean }[];
   clues: Clue[];
   /** Your secret card, only while you are dealt into a running round. */
   card: { imposter: boolean; word?: string; category?: string } | null;
@@ -213,7 +225,7 @@ export function viewFor(state: RoomState, id: string, away: Set<string> = new Se
     code: state.code, you: id, hostId: state.hostId, phase: state.phase, round: state.round, phaseStartedAt: state.phaseStartedAt, settings: state.settings,
     players: state.members.map(m => ({
       id: m.id, name: m.name, score: state.scores[m.id] ?? 0, points: state.points[m.id] ?? 0,
-      playing: state.playing.includes(m.id), voted: m.id in state.votes, away: away.has(m.id),
+      playing: state.playing.includes(m.id), voted: m.id in state.votes, seen: !!state.seen?.includes(m.id), away: away.has(m.id),
     })),
     clues: state.clues,
     card: live && state.word && state.playing.includes(id)

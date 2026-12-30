@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { handle, type Reply } from './handler';
 import { memoryStore } from './memoryStore';
+import { words } from '../data/words';
+import { freshPool } from '../lib/game';
 import type { RoomView } from './engine';
 
 type Phone = { token: string; view: RoomView };
@@ -94,5 +96,37 @@ describe('online room', () => {
     expect((await r.act(1, { type: 'vote', targetId: r.ids[1] })).error).toMatch(/another/);
     await r.act(0, { type: 'leave' });
     expect((await r.see(1)).hostId).toBe(r.ids[1]);
+  });
+});
+
+describe('card status and word choice', () => {
+  it('tells everyone who has opened their card, and resets it next round', async () => {
+    const r = await room(['Asha', 'Ravi', 'Meena']);
+    await r.act(1, { type: 'seen' });
+    expect((await r.see(0)).players.map(p => p.seen)).toEqual([false, true, false]);
+    await r.act(0, { type: 'lobby' });
+    await r.act(0, { type: 'start' });
+    expect((await r.see(0)).players.some(p => p.seen)).toBe(false);
+  });
+  it('does not repeat a word, and gives every category a turn', () => {
+    const pool = words.filter(w => w.category === 'food' || w.category === 'gods');
+    const used: string[] = [];
+    for (let i = 0; i < 30; i++) used.push(freshPool(pool, used, () => 0)[0].id);
+    expect(new Set(used).size).toBe(30);
+    expect(freshPool(pool, [], () => 0.99).every(w => w.category === freshPool(pool, [], () => 0.99)[0].category)).toBe(true);
+  });
+});
+
+describe('counting the votes', () => {
+  it('refuses until everyone has voted, naming who is missing', async () => {
+    const r = await room(['Asha', 'Ravi', 'Meena']);
+    await r.act(0, { type: 'openVoting' });
+    expect((await r.act(0, { type: 'closeVoting' })).error).toBe('Voting is not complete. Waiting for Asha, Ravi, Meena.');
+    await r.act(0, { type: 'vote', targetId: r.ids[1] });
+    await r.act(1, { type: 'vote', targetId: r.ids[0] });
+    expect((await r.act(0, { type: 'closeVoting' })).error).toContain('Waiting for Meena.');
+    expect((await r.see(0)).phase).toBe('voting');
+    await r.act(2, { type: 'vote', targetId: r.ids[0] });
+    expect((await r.see(0)).phase).not.toBe('voting');
   });
 });

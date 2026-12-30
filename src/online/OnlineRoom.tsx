@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Crown, Eye, EyeOff, LogOut, Play, Send, Users, Vote, X } from 'lucide-react';
 import { categories } from '../data/words';
 import { maxImposters, MIN_PLAYERS } from '../lib/game';
+import { WordPhoto } from '../WordPhoto';
 import { MAX_CLUE, MAX_NAME, type RoomView, type Settings } from './engine';
 
 const SESSION = 'ii-room';
@@ -172,13 +173,18 @@ export function OnlineRoom({ onExit }: { onExit: () => void }) {
         {view.players.some(p => p.score > 0) && scoreboard}
       </>}
 
+      {view.card && <section className="seen-bar" aria-live="polite">
+        <b>{playing.every(p => p.seen) ? 'Everyone has seen their card' : `${playing.filter(p => p.seen).length} of ${playing.length} have seen their card`}</b>
+        <ul>{playing.map(p => <li key={p.id} className={p.seen ? 'seen' : ''}>{p.seen ? <Check size={13} /> : <EyeOff size={13} />}<span>{p.name}</span><small>{p.seen ? 'seen' : 'not seen'}</small></li>)}</ul>
+      </section>}
+
       {view.card && <section className={`secret-card room-card ${shown ? 'revealed' : ''} ${shown && imposter ? 'imposter-card' : ''}`}>
         {shown ? <div className="revealed-content" role="region" aria-label="Your secret card">
           {imposter
             ? <><span className="role-label">YOUR ROLE</span><h2>You're the <em>Imposter.</em></h2><p>Listen to the clues and blend in.</p></>
-            : <><span className="role-label">YOUR SECRET WORD</span><h2 className="secret-word-title">{view.card.word}</h2><span className="role-badge">{categoryName(view.card.category!)}</span></>}
+            : <><span className="role-label">YOUR SECRET WORD</span><h2 className="secret-word-title">{view.card.word}</h2><WordPhoto word={view.card.word!} category={view.card.category!} /><span className="role-badge">{categoryName(view.card.category!)}</span></>}
           <button className="btn btn-outline btn-sm" onClick={() => setShown(false)}><EyeOff size={14} /> Hide</button>
-        </div> : <button className="card-reveal-action" onClick={() => setShown(true)}><span className="reveal-eye"><Eye size={25} /></span><b>Tap to see your card</b><small>Keep your screen to yourself</small></button>}
+        </div> : <button className="card-reveal-action" onClick={() => { setShown(true); if (!me?.seen) void act({ type: 'seen' }); }}><span className="reveal-eye"><Eye size={25} /></span><b>Tap to see your card</b><small>Keep your screen to yourself</small></button>}
       </section>}
 
       {view.phase !== 'lobby' && view.phase !== 'result' && !inRound && <p className="waiting" role="status">A round is running. You'll be dealt in next time.</p>}
@@ -202,6 +208,7 @@ export function OnlineRoom({ onExit }: { onExit: () => void }) {
         {view.yourVote && <p className="waiting" role="status">You voted for {byId(view.yourVote)}. Waiting for the others…</p>}
         {view.clues.length > 0 && <ul className="clue-feed">{view.clues.map((c, i) => <li key={i}><b>{byId(c.playerId)}</b><span>{c.text}</span></li>)}</ul>}
         {isHost && <button className="btn btn-ghost btn-md full-width" disabled={busy} onClick={() => act({ type: 'closeVoting' })}>Count the votes now</button>}
+        {isHost && playing.filter(p => p.away && !p.voted && p.id !== view.you).map(p => <button key={p.id} className="btn btn-outline btn-md full-width" disabled={busy} onClick={() => act({ type: 'kick', targetId: p.id })}><X size={15} /> {p.name} is away: remove them</button>)}
       </section>}
 
       {view.phase === 'guess' && <section className="panel guess-panel">

@@ -111,3 +111,17 @@ export function resolveRound(votes: Record<string, string>, roles: Role[]): Roun
   const caught = accusedIds.length === k && accusedIds.every(id => imposterIds.includes(id));
   return { outcome: caught ? 'caught' : 'escaped', groupWins: caught, accusedIds, imposterIds, counts };
 }
+
+export const USED_MEMORY = 200;
+
+/**
+ * Narrows the pool before a deal: first a random category, so small categories come up as often as
+ * big ones, then only words not played recently. Falls back to the whole category once all are used.
+ */
+export function freshPool(pool: Word[], used: readonly string[] = [], rng: Rng = Math.random): Word[] {
+  const unused = pool.filter(w => !used.includes(w.id));
+  const source = unused.length ? unused : pool;
+  const groups = [...new Set(source.map(w => w.category))];
+  const category = groups[Math.floor(rng() * groups.length)];
+  return source.filter(w => w.category === category);
+}
