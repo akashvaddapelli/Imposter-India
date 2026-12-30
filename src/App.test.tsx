@@ -232,6 +232,7 @@ const voteAll = (target: (voter: number) => string, players: number) => {
     fireEvent.click(screen.getAllByRole('button', { name: new RegExp(`^.?${target(v)}`) })[0]);
     click(v === players - 1 ? /Reveal votes/ : /Lock vote/);
   }
+  if (screen.queryByRole('button', { name: /Skip the guess/ })) click(/Skip the guess/);
 };
 
 describe('App: screen changes keep keyboard focus', () => {

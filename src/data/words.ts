@@ -1,4 +1,4 @@
-import { bank } from './bank';
+import { bank } from './bank/index.js';
 import type { Category, Difficulty, Recognition, Word, WordRow } from './types';
 
 export type { Category, Difficulty, Recognition, Word, WordRow } from './types';

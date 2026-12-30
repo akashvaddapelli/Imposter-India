@@ -4,7 +4,12 @@ A responsive Indian-culture-first social deduction party game built with React, 
 
 ## Scope
 
-One Mobile is playable locally in the browser and needs no backend. Multiple Mobiles remains a UI prototype for gameplay; an isolated Mode B connection proof now uses a small Node WebSocket relay to test temporary rooms and harmless messages. The proof does not synchronize a game or transmit words and roles.
+- **One Mobile**: pass-and-play on a single phone.
+- **Online rooms**: every player uses their own phone and joins with a 4-letter code. The server deals the cards, so an imposter's phone never receives the word.
+
+Both keep a leaderboard, allow multiple imposters, and give a caught imposter one guess at the word.
+
+Online rooms run on `api/room.ts` (Vercel) and need `DATABASE_URL` (Neon Postgres). The table is created automatically. `npm run dev` needs no database: it keeps rooms in memory.
 
 ## Run locally
 
@@ -35,8 +40,8 @@ npm run preview
 - `src/lib/game.ts` — pure game rules: setup validation, role assignment, vote validation, tie handling and round results
 - `src/lib/timer.ts` + `src/hooks/useCountdown.ts` — timestamp-based discussion timer
 - `src/lib/words.ts` — validation and persistence for custom/imported words
-- `src/multiplayer/` — isolated connection proof, protocol validation and WebSocket transport
-- `server/server.mjs` — temporary in-memory room relay for the proof
+- `src/online/` — room rules (`engine.ts`), request handling and the room screen
+- `api/room.ts` — Vercel function that stores rooms in Neon
 - `src/styles.css` — responsive visual system and component styles
 
 ## Current UI screens
@@ -44,7 +49,7 @@ npm run preview
 - Home and How to Play
 - Offline mode selection
 - One Mobile player setup, category selection, difficulty, and language settings
-- Multiple Mobiles mock room/join screens and a separate Mode B connection proof
+- Online room: lobby, secret card, clues, voting, guess, results and leaderboard
 - Searchable word library with filters, accurate computed counts, local word creation, JSON export/import
 - Secret card reveal and pass-the-phone flow
 - Discussion phase with timer controls and speaker order
@@ -94,7 +99,7 @@ Words added in the library or imported from JSON are validated with the same rul
 
 ## Planned follow-up
 
-1. Harden and deploy the Mode B relay, then implement online game sessions and private role delivery.
+1. Online custom word packs.
 2. Evaluate native networking options for Mode C nearby offline play; see `docs/multiplayer-phase-1.md`.
 
 ## Note
